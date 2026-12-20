@@ -1,0 +1,1 @@
+{ "host":"nixos","user":"owner","zone":"UTC","locale":"en_US.UTF-8","keymap":"us","fs":"ext4","a":"a","b":"b","data":"data","esp":"esp","swap":true,"ssh":false,"mount":"/home/owner/Storage" }
