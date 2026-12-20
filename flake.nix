@@ -7,11 +7,12 @@
       installer = pkgs.writeShellApplication {
         name = "install-five";
         runtimeInputs = with pkgs; [
-          coreutils util-linux gptfdisk mdadm cryptsetup lvm2 dosfstools
+          dialog coreutils util-linux gptfdisk mdadm cryptsetup lvm2 dosfstools
           e2fsprogs xfsprogs systemd gnugrep gawk jq
         ];
         text = ''
           export TEMPLATE=${self}
+          ${builtins.readFile ./wizard.sh}
           ${builtins.readFile ./install.sh}
         '';
       };

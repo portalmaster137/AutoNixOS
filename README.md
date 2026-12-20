@@ -1,35 +1,39 @@
-# Five-drive NixOS installer
+# AutoNixOS
 
-Use the x86_64 NixOS 26.05 minimal ISO, booted in UEFI mode with Secure Boot disabled, a network connection and a local keyboard. Back up every target first. Copy the archive onto separate USB media. Mount that media outside /mnt, for example at /media, then run
-
-```sh
-sudo -i
-cd /tmp
-tar xzf /media/nixos-five.tar.gz
-cd nixos-five
-export NIX_CONFIG="experimental-features = nix-command flakes"
-nix run "path:$PWD" -- --list
-nix run "path:$PWD"
-```
-
-The second command previews the plan. Enter whole disk paths or /dev/disk/by-id links. Check serial numbers. Disconnect unrelated disks if possible. Active arrays, mounted filesystems, swap and mapped volumes must be offline on selected disks. USB and rotational drives are excluded. Use the following command to repeat the prompts and install.
+Boot the x86_64 NixOS 26.05 minimal ISO in UEFI mode with Secure Boot disabled. Connect to the internet and back up your disks. From an extracted copy of this repository run
 
 ```sh
-nix run "path:$PWD" -- --install
+sudo nix --extra-experimental-features 'nix-command flakes' run "path:$PWD"
 ```
 
-Review the final disk order and type the displayed ERASE phrase only if all five can be destroyed. Keep power and networking connected. Enter and verify each encryption password and reenter it to unlock. Set the administrator password at the end. Root has no password. Use sudo after login. The live keyboard layout applies during setup. Choose a boot keymap compatible with your passphrases.
+This opens the read-only preview. Add `-- --list` for a plain disk inventory. To install from the current directory run
 
-## Defaults and alternatives
+```sh
+sudo nix --extra-experimental-features 'nix-command flakes' run "path:$PWD" -- --install
+```
 
-* First NVMe has a 1024 MiB FAT EFI partition mounted at /boot for systemd-boot. The rest and the second NVMe each have independent LUKS2 containers. Linear LVM vg0 spans both. Root takes 128 GiB, swap 64 GiB and home the remainder. Zero disables swap or assigns all remaining space to home. A fixed home size can reserve VG space. Loss of either NVMe can render the system unusable.
-* Three SSD partitions form Linux MD RAID5 with LUKS2 above MD. Budget roughly twice the smallest SSD size. RAID1 gives three copies. RAID0 loses the array on any member failure. RAID is no substitute for a backup. Storage mounts at /home/LOGIN/Storage or a named directory under /srv or /mnt. Choose ext4 or XFS for all three filesystems.
-* Set hostname, administrator, timezone, locale, console keymap and SSH. NetworkManager is enabled. All three encrypted devices unlock during early boot, so missing storage can block startup. EFI is unencrypted. No passwords go into the flake.
+Once published, substitute `github:portalmaster137/AutoNixOS` for `"path:$PWD"`.
+
+Use arrow keys and Enter to select a layout and disks. Tab switches buttons. Esc exits the wizard. Only unused, fixed NVMe, SATA, ATA or SAS disks are offered. Disconnect unrelated drives if possible.
+
+| Layout | System | Separate encrypted data array |
+| --- | --- | --- |
+| Single | One disk | None |
+| Dual | Two disks pooled with linear LVM | None |
+| Five | Two NVMe drives | Three SSDs in RAID5 |
+| Custom | One or two disks | RAID0 or RAID1 with 2–4 disks, RAID5 with 3–5, RAID6 with 4–6 |
+
+The first disk holds the EFI partition. Each system disk uses LUKS2 under LVM. Loss of either disk in a pool can render the system unusable. RAID0 has no redundancy. RAID1 mirrors all members. RAID5 and RAID6 tolerate one and two member failures respectively. Back up separately.
+
+Edit the administrator login, hostname, timezone, locale, keymap, SSH, filesystem and volume sizes from the settings menu. Changing the disk selection resets volume sizes. Smaller disks get smaller defaults. Zero swap disables it, zero home uses the remaining space. Choose ext4 or XFS. Data defaults to /home/LOGIN/Storage and also supports /srv/NAME or /mnt/NAME.
+
+Choose Review. Scroll with the arrows to verify roles and serial numbers. Tab to Edit to go back. Continue ends a preview or runs preflight checks in installation mode. Only type the displayed ERASE phrase if every selected disk can be destroyed. Keep power and networking connected. Set and unlock each LUKS passphrase, then set the administrator password. Use a boot keymap compatible with the passphrases. All configured encrypted devices unlock during early boot. EFI is unencrypted. Use sudo after login.
+
 * The source hardware and settings files are evaluation placeholders. Install mode generates hardware configuration and records actual UUIDs in /mnt/etc/nixos. After boot edit /etc/nixos and run `sudo nixos-rebuild switch --flake /etc/nixos#base`. Editing settings does not resize or reformat disks.
 
 ## Verification and interruption
 
-Inspect `lsblk -f`, `findmnt -R /mnt`, `lvs` and `cat /proc/mdstat`. Allow initial RAID synchronization to finish, then reboot and remove the ISO. Keep offline copies of recovery material and data.
+Inspect `lsblk -f`, `findmnt -R /mnt`, `lvs` and `cat /proc/mdstat`. If using RAID, allow initial synchronization to finish, then reboot and remove the ISO. Keep offline copies of recovery material and data.
 
 After an error do not repeat --install unless starting over. If the filesystems remain mounted and /mnt/etc/nixos is complete, fix the cause and retry `nixos-install --flake path:/mnt/etc/nixos#base --no-root-passwd`. Use `nixos-enter --root /mnt` to check ownership of the administrator home and storage directory, correct both to LOGIN:users and run `passwd LOGIN` before rebooting.
 

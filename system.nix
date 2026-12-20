@@ -7,17 +7,20 @@ in {
   boot.loader.efi.canTouchEfiVariables = true;
   boot.initrd.systemd.enable = true;
   boot.initrd.availableKernelModules = [ "nvme" "ahci" "sd_mod" "raid456" "raid1" "raid0" ];
-  boot.swraid.enable = true;
+  boot.swraid.enable = s.data != "";
   boot.swraid.mdadmConf = "HOMEHOST <ignore>\nMAILADDR root";
   boot.initrd.luks.devices = {
     fast0.device = uuid s.a;
+  } // lib.optionalAttrs (s.b != "") {
     fast1.device = uuid s.b;
+  } // lib.optionalAttrs (s.data != "") {
     storage.device = uuid s.data;
   };
   fileSystems = {
     "/" = { device = "/dev/vg0/root"; fsType = s.fs; };
     "/boot" = { device = uuid s.esp; fsType = "vfat"; options = [ "umask=0077" ]; };
     "/home" = { device = "/dev/vg0/home"; fsType = s.fs; };
+  } // lib.optionalAttrs (s.data != "") {
     ${s.mount} = { device = "/dev/mapper/storage"; fsType = s.fs; };
   };
   swapDevices = lib.optional s.swap { device = "/dev/vg0/swap"; };

@@ -1,24 +1,42 @@
 #!/usr/bin/env bash
-set -eu
-# Only exercise the planner. Fake block metadata, never call disk tools.
-realpath() { echo "$2"; }
+set -euo pipefail
+source wizard.sh
+identity() { echo "$1"; }
 blockdev() { echo 500000000000; }
-cat() { echo 42; }
 getent() { return 1; }
 lsblk() {
   case "$2" in
-    TYPE,*) echo 'disk 0 0 0 nvme' ;;
+    TYPE,*) echo 'disk 0 0 nvme' ;;
     TYPE) echo disk ;;
+    ROTA) echo 0 ;;
     MOUNTPOINTS) echo "${busy:-}" ;;
-    NAME) echo "$3" ;;
-    *) echo inventory ;;
+    NAME) printf '%s\n' /dev/nvme55n1 /dev/nvme56n1 /dev/sdxx /dev/sdxy /dev/sdxz ;;
+    *) echo "$3" ;;
   esac
 }
-run_plan() ( set -euo pipefail; source ./install.sh )
-inputs() {
-  printf '/dev/nvme55n1\n/dev/nvme56n1\n/dev/sdxx\n/dev/sdxy\n/dev/%s\n' "$1"
-  printf '\n%.0s' {1..13}
+review_plan() { return 0; }
+notice() { echo "$1" >&2; exit 2; }
+menu() {
+  local response
+  read -r response || exit 1
+  shift 2
+  while (( $# )); do
+    if [[ $response == "$1" ]]; then echo "$response"; return; fi
+    shift 2
+  done
+  exit 1
 }
-inputs sdxz | run_plan | grep RAID5
-if inputs sdxx | run_plan; then exit 1; fi
-if inputs sdxz | busy=/boot run_plan; then exit 1; fi
+plan() ( set -e; source install.sh )
+a=/dev/nvme55n1 b=/dev/nvme56n1
+run() { printf '%s\n' "$@" review | plan; }
+run single "$a" | grep Boot
+run dual "$a" "$b" | grep System
+run five "$a" "$b" /dev/sdxx /dev/sdxy /dev/sdxz | grep RAID5
+run custom 1 1 2 "$a" /dev/sdxx /dev/sdxy | grep RAID1
+set +e
+run dual "$a" "$a"
+duplicate=$?
+busy=/boot run single "$a"
+mounted=$?
+set -e
+(( duplicate != 0 && mounted != 0 ))
