@@ -56,8 +56,10 @@ select_disks() {
     fi
     d=$(menu "$role" "Select a whole disk. Installation erases all partitions." "${options[@]}")
     disks+=("$d")
-    ids+=("$(identity "$d")")
+    desc=$(identity "$d")
+    ids+=("$desc")
   done
+  if (( systems+count == 1 )); then keys=shared; fi
   local bytes=0
   for ((index=0; index<systems; index++)); do
     bytes=$((bytes + $(blockdev --getsize64 "${disks[index]}")))
@@ -67,6 +69,7 @@ select_disks() {
   if (( capacity < 220 )); then root=48 swap=8; fi
   if (( capacity < 70 )); then root=24 swap=2; fi
   if (( capacity < 32 )); then root=16 swap=0; fi
+  if (( capacity < 19 )); then notice "Choose at least 19 GiB of system storage."; return 0; fi
   ready=true
 }
 validate() {
@@ -82,7 +85,12 @@ validate() {
 summary() {
   local i role
   echo "$host | $user | $zone | $locale | $keymap | SSH $ssh"
-  echo "$fs | EFI $esp MiB | root $root GiB | swap $swap GiB | home $home GiB (0 = rest)"
+  echo "Automatic GPT partitioning | $capacity GiB system | $keys disk passphrase(s)"
+  echo "/boot   $esp MiB FAT32 on the first disk"
+  echo "/       $root GiB $fs on encrypted LVM"
+  if (( home )); then echo "/home   $home GiB $fs"; else echo "/home   Remaining space ($fs)"; fi
+  if (( swap )); then echo "Swap    $swap GiB on encrypted LVM"; else echo "Swap    Disabled"; fi
+  echo "Installation replaces all partitions on these disks:"
   if (( count )); then echo "RAID$level + LUKS2 at $mountpoint"; fi
   for i in "${!disks[@]}"; do
     role=System
@@ -93,11 +101,20 @@ summary() {
 wizard() {
   local choice msg ready=false
   local -a extra
+  keys=shared
   host=nixos user=owner zone=UTC locale=en_US.UTF-8 keymap=us ssh=false fs=ext4 mountpoint=/home/owner/Storage
   while true; do
-    while [[ $ready == false ]]; do select_disks; done
+    if [[ $ready == false ]]; then
+      while [[ $ready == false ]]; do select_disks; done
+      if msg=$( (validate) 2>&1); then
+        if review_plan; then break; fi
+      else
+        notice "$msg"
+      fi
+    fi
     extra=()
     if (( count )); then extra=(storage "RAID$level at $mountpoint"); fi
+    if (( systems+count > 1 )); then extra+=(keys "Disk passphrases: $keys"); else keys=shared; fi
     choice=$(menu "Configure your system" "Select a setting to edit. Zero means no swap or all remaining home space." \
       review "Review disk plan and settings" disks "Change disks (resets sizes) | $capacity GiB system" \
       login "Administrator: $user" host "Hostname: $host" fs "Filesystem: $fs" \
@@ -105,6 +122,7 @@ wizard() {
       "${extra[@]}" zone "Timezone: $zone" locale "Locale: $locale" keymap "Keyboard: $keymap" ssh "Enable SSH: $ssh")
     case $choice in
       disks) ready=false ;;
+      keys) keys=$(menu Encryption "LUKS2 passphrases" shared "One for all disks" separate "One per encrypted volume") ;;
       login)
         user=$(ui Login --inputbox "Administrator username" 0 50 "$user")
         if [[ $mountpoint == /home/* ]]; then mountpoint="/home/$user/Storage"; fi ;;

@@ -14,6 +14,10 @@ sudo nix --extra-experimental-features 'nix-command flakes' run "path:$PWD" -- -
 
 Once published, substitute `github:portalmaster137/AutoNixOS` for `"path:$PWD"`.
 
+For the shortest setup, select **Single**, pick the disk, and review the automatic plan. Choose **Continue** to accept the defaults (administrator `owner`, hostname `nixos`, UTC, US keyboard, SSH off). Choose **Edit** to customize. No manual partitioning or mounting is required.
+
+In install mode, enter and confirm your disk passphrase. One passphrase protects all selected encrypted volumes by default. Choose separate passphrases under Edit if preferred. Verify the disk names and type the displayed ERASE phrase only if all selected disks can be destroyed. AutoNixOS creates GPT partitions, formats EFI, builds any RAID array, creates LUKS2 and LVM volumes, formats and mounts the filesystems, verifies their device IDs, and runs nixos-install. Swap is formatted and configured for boot. Set the administrator password when prompted.
+
 Use arrow keys and Enter to select a layout and disks. Tab switches buttons. Esc exits the wizard. Only unused, fixed NVMe, SATA, ATA or SAS disks are offered. Disconnect unrelated drives if possible.
 
 | Layout | System | Separate encrypted data array |
@@ -27,7 +31,7 @@ The first disk holds the EFI partition. Each system disk uses LUKS2 under LVM. L
 
 Edit the administrator login, hostname, timezone, locale, keymap, SSH, filesystem and volume sizes from the settings menu. Changing the disk selection resets volume sizes. Smaller disks get smaller defaults. Zero swap disables it, zero home uses the remaining space. Choose ext4 or XFS. Data defaults to /home/LOGIN/Storage and also supports /srv/NAME or /mnt/NAME.
 
-Choose Review. Scroll with the arrows to verify roles and serial numbers. Tab to Edit to go back. Continue ends a preview or runs preflight checks in installation mode. Only type the displayed ERASE phrase if every selected disk can be destroyed. Keep power and networking connected. Set and unlock each LUKS passphrase, then set the administrator password. Use a boot keymap compatible with the passphrases. All configured encrypted devices unlock during early boot. EFI is unencrypted. Use sudo after login.
+On the review screen, scroll with the arrows to verify roles and serial numbers. Tab to Edit to go back. Continue ends a preview or runs preflight checks in installation mode. Keep power and networking connected. Use a boot keymap compatible with the passphrases. All configured encrypted devices unlock during early boot. EFI is unencrypted. Use sudo after login.
 
 * The source hardware and settings files are evaluation placeholders. Install mode generates hardware configuration and records actual UUIDs in /mnt/etc/nixos. After boot edit /etc/nixos and run `sudo nixos-rebuild switch --flake /etc/nixos#base`. Editing settings does not resize or reformat disks.
 
@@ -37,4 +41,4 @@ Inspect `lsblk -f`, `findmnt -R /mnt`, `lvs` and `cat /proc/mdstat`. If using RA
 
 After an error do not repeat --install unless starting over. If the filesystems remain mounted and /mnt/etc/nixos is complete, fix the cause and retry `nixos-install --flake path:/mnt/etc/nixos#base --no-root-passwd`. Use `nixos-enter --root /mnt` to check ownership of the administrator home and storage directory, correct both to LOGIN:users and run `passwd LOGIN` before rebooting.
 
-Run `bash test.sh` from the source directory for mocked planner checks. Physical installation and first boot have not been tested.
+Run `bash test.sh` from the source directory for mocked planner, partitioning and mount checks. Physical installation and first boot have not been tested.

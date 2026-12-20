@@ -28,7 +28,7 @@ menu() {
 }
 plan() ( set -e; source install.sh )
 a=/dev/nvme55n1 b=/dev/nvme56n1
-run() { printf '%s\n' "$@" review | plan; }
+run() { printf '%s\n' "$@" | plan; }
 run single "$a" | grep Boot
 run dual "$a" "$b" | grep System
 run five "$a" "$b" /dev/sdxx /dev/sdxy /dev/sdxz | grep RAID5
@@ -40,3 +40,52 @@ busy=/boot run single "$a"
 mounted=$?
 set -e
 (( duplicate != 0 && mounted != 0 ))
+
+# Run the actual storage sequence with no external programs available.
+source storage.sh
+simulate() (
+  set -e
+  PATH=/nonexistent
+  hash -r
+  check_disk() { :; }
+  die() { echo "$*" >&2; exit 7; }
+  lsblk() { echo 8:1; }
+  findmnt() { echo "${actual_device:-8:1}"; }
+  blkid() { echo EFI; }
+  cryptsetup() {
+    if [[ $1 == luksUUID ]]; then echo "id-$2"; return; fi
+    local input=""
+    IFS= read -r input || :
+    [[ $input == 'mock secret' ]] || exit 8
+    echo "cryptsetup $*"
+  }
+  for tool in wipefs sgdisk partprobe udevadm mkfs.fat mdadm pvcreate vgcreate lvcreate mkswap mkfs.ext4 mkfs.xfs mount settings; do
+    eval "$tool() { echo \"$tool \$*\"; }"
+  done
+  declare -A secrets=([shared]='mock secret')
+  keys=shared esp=1024 root=48 home=0 swap=0 fs=ext4
+  systems=1 count=0 user=owner mountpoint=/home/owner/Storage
+  disks=(/dev/testa)
+  if [[ $1 == five ]]; then
+    disks=(/dev/nvme55n1 /dev/nvme56n1 /dev/testa /dev/testb /dev/testc)
+    systems=2 count=3 level=5 swap=8 fs=xfs
+  fi
+  ids=("${disks[@]}")
+  b="" data=""
+  prepare_storage
+)
+single=$(simulate single)
+grep -F 'mount --mkdir /dev/testa1 /mnt/boot' <<< "$single"
+grep -F 'mount --mkdir /dev/vg0/root /mnt' <<< "$single"
+grep -F 'mount --mkdir /dev/vg0/home /mnt/home' <<< "$single"
+[[ $single != *mdadm* && $single != *mkswap* ]]
+five=$(simulate five)
+grep -F 'mdadm --create /dev/md127 --metadata=1.2 --level=5 --raid-devices=3 --run /dev/testa1 /dev/testb1 /dev/testc1' <<< "$five"
+grep -F 'mount --mkdir /dev/mapper/storage /mnt/home/owner/Storage' <<< "$five"
+grep -F 'settings id-/dev/nvme55n1p2 id-/dev/nvme56n1p1 id-/dev/md127 EFI' <<< "$five"
+set +e
+actual_device=8:2 simulate single >/dev/null
+rc=$?
+set -e
+(( rc == 7 ))
+echo "Planner and storage tests passed."
