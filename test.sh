@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source wizard.sh
+realpath() { echo "/sys/devices/${bus:-pci0000}/block/${2##*/}"; }
 identity() { echo "$1"; }
 blockdev() { echo 500000000000; }
 getent() { return 1; }
 lsblk() {
   case "$2" in
-    TYPE,*) echo 'disk 0 0 nvme' ;;
+    TYPE,*) echo "${metadata:-disk 0 0 nvme}" ;;
     TYPE) echo disk ;;
     ROTA) echo 0 ;;
     MOUNTPOINTS) echo "${busy:-}" ;;
-    NAME) printf '%s\n' /dev/nvme55n1 /dev/nvme56n1 /dev/sdxx /dev/sdxy /dev/sdxz ;;
+    NAME) if [[ -n ${vm_disk:-} ]]; then echo "$vm_disk"; return; fi
+      printf '%s\n' /dev/nvme55n1 /dev/nvme56n1 /dev/sdxx /dev/sdxy /dev/sdxz ;;
     *) echo "$3" ;;
   esac
 }
@@ -30,6 +32,14 @@ plan() ( set -e; source install.sh )
 a=/dev/nvme55n1 b=/dev/nvme56n1
 run() { printf '%s\n' "$@" | plan; }
 run single "$a" | grep Boot
+for vm in /dev/vda /dev/sda /dev/xvda; do
+  vm_disk=$vm metadata='disk 0 0 ' run single "$vm" | grep "Boot: $vm"
+done
+vm_disk=/dev/vda metadata='disk 0 0 virtio' run single /dev/vda | grep Boot
+for rejected in 'disk 0 0 usb' 'disk 0 1 ' 'disk 1 0 ' 'rom 0 0 '; do
+  if vm_disk=/dev/sda metadata="$rejected" run single /dev/sda; then exit 1; fi
+done
+if vm_disk=/dev/sda metadata='disk 0 0 ' bus=usb1 run single /dev/sda; then exit 1; fi
 run dual "$a" "$b" | grep System
 run five "$a" "$b" /dev/sdxx /dev/sdxy /dev/sdxz | grep RAID5
 run custom 1 1 2 "$a" /dev/sdxx /dev/sdxy | grep RAID1

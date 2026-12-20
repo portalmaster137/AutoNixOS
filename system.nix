@@ -6,7 +6,7 @@ in {
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.initrd.systemd.enable = true;
-  boot.initrd.availableKernelModules = [ "nvme" "ahci" "sd_mod" "raid456" "raid1" "raid0" ];
+  boot.initrd.availableKernelModules = [ "virtio_pci" "virtio_blk" "virtio_scsi" "nvme" "ahci" "sd_mod" "raid456" "raid1" "raid0" ];
   boot.swraid.enable = s.data != "";
   boot.swraid.mdadmConf = "HOMEHOST <ignore>\nMAILADDR root";
   boot.initrd.luks.devices = {

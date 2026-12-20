@@ -8,7 +8,7 @@ identity() {
   echo "$metadata-$seq"
 }
 select_disks() {
-  local d desc layout index
+  local d desc layout index reason excluded
   local -a options=()
   disks=()
   ids=()
@@ -40,9 +40,13 @@ select_disks() {
     elif (( index < systems )); then role="Second system disk"
     else role="RAID$level member $((index-systems+1)) of $count"; fi
     options=()
+    excluded=""
     while read -r d; do
       [[ " ${disks[*]} " != *" $d "* ]] || continue
-      (check_disk "$d") 2>/dev/null || continue
+      if ! reason=$(check_disk "$d" 2>&1); then
+        excluded+=$'\n'"$reason"
+        continue
+      fi
       if [[ $layout == five ]]; then
         if (( index < 2 )); then [[ $d == /dev/nvme* ]] || continue
         else [[ $(lsblk -dnro ROTA "$d") == 0 ]] || continue; fi
@@ -51,7 +55,7 @@ select_disks() {
       options+=("$d" "$desc")
     done < <(lsblk -dnpo NAME)
     if (( ! ${#options[@]} )); then
-      notice "No eligible disk for $role. Mounted, active, USB and removable disks are excluded. Try another layout."
+      notice "No eligible disk for $role. For one VM disk choose Single. Five requires two NVMe drives and three SSDs. Check lsblk if the disk is missing.$excluded"
       return 0
     fi
     d=$(menu "$role" "Select a whole disk. Installation erases all partitions." "${options[@]}")

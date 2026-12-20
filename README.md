@@ -18,7 +18,7 @@ For the shortest setup, select **Single**, pick the disk, and review the automat
 
 In install mode, enter and confirm your disk passphrase. One passphrase protects all selected encrypted volumes by default. Choose separate passphrases under Edit if preferred. Verify the disk names and type the displayed ERASE phrase only if all selected disks can be destroyed. AutoNixOS creates GPT partitions, formats EFI, builds any RAID array, creates LUKS2 and LVM volumes, formats and mounts the filesystems, verifies their device IDs, and runs nixos-install. Swap is formatted and configured for boot. Set the administrator password when prompted.
 
-Use arrow keys and Enter to select a layout and disks. Tab switches buttons. Esc exits the wizard. Only unused, fixed NVMe, SATA, ATA or SAS disks are offered. Disconnect unrelated drives if possible.
+Use arrow keys and Enter to select a layout and disks. Tab switches buttons. Esc exits the wizard. For a VM choose Single, enable UEFI firmware and allocate at least 19 GiB (32 GiB recommended). Fixed VirtIO, virtual SCSI and Xen disks are accepted even when lsblk reports no transport. Mounted, active, USB, read-only and removable devices are excluded. Disconnect unrelated drives if possible.
 
 | Layout | System | Separate encrypted data array |
 | --- | --- | --- |

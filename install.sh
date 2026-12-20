@@ -1,8 +1,19 @@
 die() { echo "$*" >&2; exit 1; }
 check_disk() {
-  local d=$1 info node types mounts nodes
+  local d=$1 info node types mounts nodes kind ro rm transport device_path
   info=$(lsblk -dnro TYPE,RO,RM,TRAN "$d") || die "Cannot read $d"
-  [[ $info =~ ^disk[[:space:]]+0[[:space:]]+0[[:space:]]+(nvme|sata|ata|sas)$ ]] || die "Unsupported disk: $d"
+  read -r kind ro rm transport <<< "$info"
+  [[ $kind == disk ]] || die "$d is not a whole disk"
+  [[ $ro == 0 && $rm == 0 ]] || die "$d is read-only or removable"
+  case $transport in
+    nvme|sata|ata|sas) ;;
+    ""|virtio|scsi|xen|ide)
+      # VirtIO, Xen and virtual SCSI controllers may leave TRAN empty.
+      [[ $d =~ ^/dev/(vd|xvd|sd|hd)[a-z]+$ ]] || die "$d has unknown transport"
+      device_path=$(realpath -e "/sys/class/block/${d##*/}") || die "Cannot verify $d"
+      [[ $device_path != */usb[0-9]*/* ]] || die "$d is USB attached" ;;
+    *) die "$d uses excluded transport $transport" ;;
+  esac
   types=$(lsblk -nrpo TYPE "$d") || die "Cannot inspect $d"
   [[ $types =~ ^disk([[:space:]]+part)*$ ]] || die "Active stack on $d"
   mounts=$(lsblk -nrpo MOUNTPOINTS "$d") || die "Cannot check mounts"
